@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -8,7 +8,7 @@ from health_monitor.checker import _parse_ssl_expiry_days, check_target, run_che
 
 
 def test_parse_ssl_expiry_days_future() -> None:
-    future_dt = datetime.now(timezone.utc) + timedelta(days=30)
+    future_dt = datetime.now(UTC) + timedelta(days=30)
     formatted = future_dt.strftime("%b %d %H:%M:%S %Y %Z")
     days = _parse_ssl_expiry_days(formatted)
     assert days is not None

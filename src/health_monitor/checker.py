@@ -4,7 +4,7 @@ import asyncio
 import ssl
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 import httpx
@@ -25,20 +25,22 @@ def _parse_ssl_expiry_days(not_after: str | None) -> int | None:
     if not not_after:
         return None
     # OpenSSL standard format, e.g. "May 25 12:00:00 2027 GMT"
-    expiry_dt = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
-    now_dt = datetime.now(timezone.utc)
+    expiry_dt = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=UTC)
+    now_dt = datetime.now(UTC)
     delta = expiry_dt - now_dt
     return max(0, delta.days)
 
 
 def fetch_ssl_days_remaining(hostname: str, port: int = 443, timeout: float = 10.0) -> int | None:
     context = ssl.create_default_context()
-    with ssl.create_connection((hostname, port), timeout=timeout) as sock:
-        with context.wrap_socket(sock, server_hostname=hostname) as tls_sock:
-            cert = tls_sock.getpeercert()
-            if not cert:
-                return None
-            return _parse_ssl_expiry_days(cert.get("notAfter"))
+    with (
+        ssl.create_connection((hostname, port), timeout=timeout) as sock,
+        context.wrap_socket(sock, server_hostname=hostname) as tls_sock,
+    ):
+        cert = tls_sock.getpeercert()
+        if not cert:
+            return None
+        return _parse_ssl_expiry_days(cert.get("notAfter"))
 
 
 async def check_target(
@@ -46,7 +48,7 @@ async def check_target(
     url: str,
     timeout: float = 10.0,
 ) -> CheckResult:
-    checked_at = datetime.now(timezone.utc).isoformat()
+    checked_at = datetime.now(UTC).isoformat()
     parsed = urlparse(url)
     hostname = parsed.hostname
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
@@ -60,7 +62,7 @@ async def check_target(
                 443 if parsed.port is None else port,
                 timeout,
             )
-        except Exception:
+        except (OSError, ssl.SSLError, ValueError):
             ssl_days = None
 
     start = time.perf_counter()
